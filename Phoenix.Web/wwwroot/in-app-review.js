@@ -29,7 +29,9 @@
    const colon=line.indexOf(':');if(colon<0)continue;const key=line.slice(0,colon).trim(),value=line.slice(colon+1).trim();
    if(key==='نماد')continue;if(key==='جهت'){direction=value;continue;}if(key==='تایم‌فریم سیگنال'){interval=value;continue;}
    if(key.startsWith('نزدیک')){near.push({key,value});continue;}
-   fields.set(key,value);
+   const normalizedKey=key.replace(/^لورج /,'لوریج ');
+   const metricKey=normalizedKey==='لوریج قابل استفاده'?'لوریج قابل استفاده با این سقف':normalizedKey;
+   fields.set(metricKey,value);
   }
   return {fields,near,direction,interval};
  }

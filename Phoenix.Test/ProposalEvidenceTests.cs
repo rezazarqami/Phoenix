@@ -9,7 +9,8 @@ internal static class ProposalEvidenceTests
         Directory.CreateDirectory(directory);
         try
         {
-            var observed = new DateTime(2026, 10, 14, 12, 0, 0, DateTimeKind.Utc);
+            // The history query uses a rolling window. Keep the fixture inside it.
+            var observed = DateTime.UtcNow.Date.AddDays(-2).AddHours(12);
             var features = new TechnicalFeatureSnapshot(0.5m,1m,0m,0m,0m,1m,1m,0.5m,0.5m,1m,0.5m);
             var candidate = new SignalCandidate("BTCUSDT","5","Long",120,80,101,100,110,90,
                 92,105,10,1,0,0,0,0,0,100,"test",false,0);

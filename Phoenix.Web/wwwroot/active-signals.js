@@ -2,10 +2,18 @@
  'use strict';
  function mount({list,controls,all,cancel,status,refresh}) {
  list.replaceChildren();
- let signals=[],allSignals=[],admin=false,busy=false,timeframe='all',rules=[],rulesLoading=false,lastRiskPaint='',lastSignals=null;const selected=new Set(),rows=new Map();
+ let signals=[],allSignals=[],admin=false,busy=false,timeframe='all',rules=[],rulesRequest=null,rulesLoaded=false,rulesError=false,lastRiskPaint='',lastSignals=null,sessionRequest=null,sessionLoaded=false;const selected=new Set(),rows=new Map();
  const make=(tag,value,cls)=>Object.assign(document.createElement(tag),{textContent:value,className:cls||''});
  const eligible=s=>['Pending','Submitted'].includes(s.status)&&!s.filledAtUtc&&!s.completedAtUtc;
  const names={Pending:'در انتظار ورود',Submitted:'سفارش منتظر اجرا',Submitting:'در حال ارسال',Filled:'معاملهٔ فعال',Closing:'در حال بستن',RecoveryRequired:'نیازمند تطبیق',Error:'خطا'};
+ const listNotice=make('p','در حال دریافت سیگنال‌ها…','active-empty');
+ list.before(listNotice);
+ function showLoadError(){
+  listNotice.textContent='دریافت سیگنال‌ها ناموفق بود.';
+  const retry=make('button','تلاش دوباره');retry.type='button';retry.onclick=refresh;
+  listNotice.append(' ',retry);
+  listNotice.hidden=false;
+ }
  function selection(){const available=signals.filter(eligible);for(const id of selected)if(!available.some(s=>s.id===id))selected.delete(id);
   all.disabled=busy||!available.length;all.setAttribute('aria-pressed',String(available.length>0&&available.every(s=>selected.has(s.id))));cancel.disabled=busy||!selected.size;cancel.textContent='لغو انتخاب‌شده‌ها'+(selected.size?' ('+selected.size.toLocaleString('fa-IR')+')':'');
   for(const [id,row] of rows){const s=signals.find(s=>s.id===id);if(!s)continue;row.check.checked=selected.has(id);row.check.disabled=!admin||busy||!eligible(s);row.cancel.disabled=!admin||busy||!eligible(s);}
@@ -20,13 +28,20 @@
   symbol.addEventListener('click',expand);toggle.addEventListener('click',expand);toggle.setAttribute('aria-label','نمودار و جزئیات '+s.symbol);toggle.setAttribute('aria-expanded','false');
   remove.addEventListener('click',()=>cancelIds([s.id]));body.append(chartHost,metrics);main.append(check,icon,symbol,direction,phase,remove,toggle);article.append(main,body);return {article,check,direction,phase,cancel:remove,stop:()=>chart?.stop()};
  }
- const riskPanel=make('div','','timeframe-risk-panel'),tabs=make('div','','timeframe-risk-tabs'),settings=make('div','','timeframe-risk-settings');riskPanel.append(tabs,settings);list.before(riskPanel);
+ const riskPanel=make('div','','timeframe-risk-panel'),tabs=make('div','','timeframe-risk-tabs'),settings=make('div','','timeframe-risk-settings');riskPanel.append(tabs,settings);listNotice.before(riskPanel);
  if(!document.getElementById('timeframe-risk-style')){const css=document.createElement('link');css.id='timeframe-risk-style';css.rel='stylesheet';css.href='/timeframe-risk.css?v=20261110-stop-limit';document.head.append(css);}
  const label=key=>({'all':'همه','1':'۱ دقیقه','3':'۳ دقیقه','5':'۵ دقیقه','15':'۱۵ دقیقه','30':'۳۰ دقیقه','60':'۱ ساعت','240':'۴ ساعت','D':'روزانه','W':'هفتگی','M':'ماهانه','3M':'سه‌ماهه','unknown':'نامشخص'})[key]||key;
- function paintRisk(){const fingerprint=JSON.stringify([allSignals.map(s=>[s.timeframe,s.id]),rules,timeframe,admin]);if(fingerprint===lastRiskPaint)return;lastRiskPaint=fingerprint;tabs.replaceChildren();const keys=['all','1','3','5','15','30','60','240','D','W','M','3M',...allSignals.map(s=>s.timeframe||'unknown'),...rules.map(x=>x.rule.timeframe)];for(const key of [...new Set(keys)]){const count=allSignals.filter(s=>key==='all'||(s.timeframe||'unknown')===key).length;const b=make('button',label(key)+' · '+count);b.type='button';b.setAttribute('aria-pressed',String(timeframe===key));b.dataset.timeframe=key;b.onclick=()=>{timeframe=key;paintRisk();filter();};tabs.append(b);}if(settings.contains(document.activeElement)&&document.activeElement.tagName==='INPUT'){lastRiskPaint='';return;}settings.replaceChildren();
+ function paintRisk(){const fingerprint=JSON.stringify([allSignals.map(s=>[s.timeframe,s.id]),rules,timeframe,admin,rulesError]);if(fingerprint===lastRiskPaint)return;lastRiskPaint=fingerprint;tabs.replaceChildren();const keys=['all','1','3','5','15','30','60','240','D','W','M','3M',...allSignals.map(s=>s.timeframe||'unknown'),...rules.map(x=>x.rule.timeframe)];for(const key of [...new Set(keys)]){const count=allSignals.filter(s=>key==='all'||(s.timeframe||'unknown')===key).length;const b=make('button',label(key)+' · '+count);b.type='button';b.setAttribute('aria-pressed',String(timeframe===key));b.dataset.timeframe=key;b.onclick=()=>{timeframe=key;paintRisk();if(lastSignals!==null)filter();if(key!=='all')loadRules();};tabs.append(b);}if(settings.contains(document.activeElement)&&document.activeElement.tagName==='INPUT'){lastRiskPaint='';return;}settings.replaceChildren();
   if(timeframe==='all')return;
   const current=rules.find(x=>x.rule.timeframe===timeframe);
-  if(!current){settings.append(make('span','در حال دریافت قواعد تایم‌فریم…'));return;}
+  if(rulesError){
+   settings.append(make('span','به‌روزرسانی قواعد تایم‌فریم ناموفق بود.'));
+   const retry=make('button','تلاش دوباره');retry.type='button';retry.onclick=loadRules;settings.append(retry);
+  }
+  if(!current){
+   if(!rulesError)settings.append(make('span',rulesLoaded?'قاعده‌ای برای این تایم‌فریم وجود ندارد.':'در حال دریافت قواعد تایم‌فریم…'));
+   return;
+  }
   const rule=current.rule,stopLimit=rule.stopLimit??2;
   const stopCount=stopLimit===2?'دو':stopLimit;
   const probation=rule.consecutiveStops===1?'پس از یک استاپ':'پس از استاپ';
@@ -52,14 +67,45 @@
   settings.append(make('small','با رسیدن استاپ‌های پیاپی به سقف، ورودهای جدید این تایم‌فریم قفل می‌شوند.'));
   if(rule.blocked){
    const resume=make('button','آزاد کردن');resume.type='button';resume.disabled=!admin;
-   resume.onclick=async()=>{if(await phoenixConfirm('ورودهای جدید این تایم‌فریم دوباره آزاد شوند؟ سیگنال‌هایی که هنگام توقف به ورود رسیده‌اند برنمی‌گردند.'))changeRule('/api/signals/timeframe-rules/'+timeframe+'/resume',{});};
+   const selectedTimeframe=timeframe;
+   resume.onclick=async()=>{if(await phoenixConfirm('ورودهای جدید این تایم‌فریم دوباره آزاد شوند؟ سیگنال‌هایی که هنگام توقف به ورود رسیده‌اند برنمی‌گردند.'))changeRule('/api/signals/timeframe-rules/'+encodeURIComponent(selectedTimeframe)+'/resume',{});};
    settings.append(resume);
   }
  }
- async function changeRule(url,body){settings.querySelectorAll('button,input').forEach(e=>e.disabled=true);try{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw Error((await r.json()).error||'ذخیره انجام نشد.');await loadRules();await refresh();}catch(e){status.textContent=e.message;}finally{lastRiskPaint='';paintRisk();}}
- async function loadRules(){if(rulesLoading)return;rulesLoading=true;const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);try{const r=await fetch('/api/signals/timeframe-rules',{cache:'no-store',signal:controller.signal});if(r.ok){rules=await r.json();if(!Array.isArray(rules))rules=[];paintRisk();}}catch{}finally{clearTimeout(timer);rulesLoading=false;}}
+ async function changeRule(url,body){
+  settings.querySelectorAll('button,input').forEach(e=>e.disabled=true);
+  try{
+   const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+   if(!r.ok)throw Error((await r.json().catch(()=>({}))).error||'ذخیره انجام نشد.');
+   await rulesRequest;
+   await loadRules();
+   await refresh();
+  }catch(e){status.textContent=e.message;}finally{lastRiskPaint='';paintRisk();}
+ }
+ function loadRules(){
+  loadSession();
+  if(rulesRequest)return rulesRequest;
+  rulesRequest=fetchRules().finally(()=>{rulesRequest=null;});
+  return rulesRequest;
+ }
+ async function fetchRules(){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+  try{
+   const r=await fetch('/api/signals/timeframe-rules',{cache:'no-store',signal:controller.signal});
+   if(!r.ok)throw Error('Timeframe rules request failed');
+   const next=await r.json();
+   if(!Array.isArray(next)||next.some(x=>typeof x?.rule?.timeframe!=='string'))throw Error('Invalid timeframe rules');
+   rules=next;
+   rulesLoaded=true;
+   rulesError=false;
+  }catch{rulesError=true;}finally{clearTimeout(timer);paintRisk();}
+ }
  function filter(){renderRows(allSignals.filter(s=>timeframe==='all'||(s.timeframe||'unknown')===timeframe));}
- function render(next){const fingerprint=JSON.stringify(next);allSignals=next;if(fingerprint!==lastSignals){lastSignals=fingerprint;paintRisk();filter();}loadRules();}
+ function render(next){
+  const fingerprint=JSON.stringify(next);allSignals=next;
+  listNotice.hidden=true;
+  if(fingerprint!==lastSignals){lastSignals=fingerprint;paintRisk();filter();}
+ }
  function renderRows(next){signals=next;const ids=new Set(next.map(s=>s.id));for(const [id,row] of rows)if(!ids.has(id)){row.stop();row.article.remove();rows.delete(id);}
   if(!next.length){list.replaceChildren(make('p','سیگنال فعالی وجود ندارد.','active-empty'));selection();return;}list.querySelector('.active-empty')?.remove();
   let index=0;for(const s of next){let row=rows.get(s.id);if(!row){row=create(s);rows.set(s.id,row);}row.direction.textContent=s.direction==='Long'?'Long ↗':'Short ↘';row.direction.dataset.side=s.direction;row.phase.textContent=names[s.status]||s.status;row.phase.dataset.filled=String(Boolean(s.filledAtUtc)||s.status==='Filled');row.cancel.textContent=s.filledAtUtc||['Filled','Closing'].includes(s.status)?'پوزیشن باز':'لغو سیگنال';row.article.dataset.id=s.id;if(list.children[index]!==row.article)list.insertBefore(row.article,list.children[index]||null);index++;}
@@ -73,8 +119,18 @@
   }catch(error){status.textContent=error.message;}finally{busy=false;selection();}
  }
  all.addEventListener('click',()=>{const available=signals.filter(eligible);const clear=available.every(s=>selected.has(s.id));for(const s of available)clear?selected.delete(s.id):selected.add(s.id);selection();});cancel.addEventListener('click',()=>cancelIds([...selected]));
- (window.PhoenixSessionRequest?window.PhoenixSessionRequest():fetch('/api/auth/me',{cache:'no-store'})).then(r=>r.json()).then(session=>{admin=!!session.isAdmin;controls.hidden=!admin;selection();paintRisk();}).catch(()=>{admin=false;selection();});
- return {render,stop(){for(const row of rows.values())row.stop();}};
+ function loadSession(){
+  if(sessionLoaded||sessionRequest)return;
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+  sessionRequest=(window.PhoenixSessionRequest?window.PhoenixSessionRequest():fetch('/api/auth/me',{cache:'no-store',signal:controller.signal}))
+   .then(r=>{if(r.ok===false)throw Error('Session request failed');return r.json();})
+   .then(session=>{sessionLoaded=true;admin=!!session.isAdmin;controls.hidden=!admin;selection();paintRisk();})
+   .catch(()=>{admin=false;selection();}).finally(()=>{clearTimeout(timer);sessionRequest=null;});
+ }
+ paintRisk();
+ loadSession();
+ return {render,loadRules,showLoadError,stop(){for(const row of rows.values())row.stop();}};
+
  }
  window.PhoenixActiveSignalsUI={mount};
  const list=document.getElementById('orders');if(!list)return;

@@ -143,7 +143,10 @@ public static class TimeframeRiskEndpoints
 {
     public static void Map(WebApplication app)
     {
-        app.MapGet("/api/signals/timeframe-rules",async(ServerOrderStore store,CancellationToken ct)=>Results.Ok(await store.TimeframeRulesAsync(ct)));
+        app.MapGet("/api/signals/timeframe-rules",async(ServerOrderStore store,HttpResponse response,CancellationToken ct)=>{
+            response.Headers.CacheControl="no-store";
+            return Results.Ok(await store.TimeframeRulesAsync(ct));
+        });
         app.MapPost("/api/signals/timeframe-rules/{timeframe}",async(string timeframe,TimeframeRiskChange input,HttpRequest request,ServerOrderStore store,CancellationToken ct)=>{
             if(!PhoenixSessionAuth.TryGetIdentity(request,out var identity)||!identity.IsAdmin)return Results.StatusCode(403);
             try{await store.ChangeTimeframeRuleAsync(timeframe,input.MaximumOpen,ct,input.StopLimit);return Results.Ok();}catch(ArgumentException e){return Results.BadRequest(new{error=e.Message});}

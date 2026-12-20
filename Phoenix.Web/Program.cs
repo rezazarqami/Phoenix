@@ -442,10 +442,16 @@ app.MapGet("/api/signals/active-count", async (ServerOrderStore store,HttpRespon
         s.Status is not ("Error" or "Rejected" or "Cancelled" or "Deactivated" or "Expired"))});
 });
 
-app.MapGet("/api/signals", async (ServerOrderStore store, BybitDemoClient bybit,
-    SignalSimilarityService similarity, CancellationToken token) =>
+app.MapGet("/api/signals", async (bool? snapshot, ServerOrderStore store, BybitDemoClient bybit,
+    SignalSimilarityService similarity, HttpResponse response, CancellationToken token) =>
 {
     var signals = await store.GetAllAsync(token);
+    response.Headers.CacheControl = "no-store";
+    // Management polling only reads the persisted queue. Enrichment can require
+    // exchange I/O and must not delay the list or rewrite a signal during polling.
+    if (snapshot == true)
+        return Results.Ok(signals.OrderByDescending(x => x.CreatedAtUtc));
+
     foreach (var signal in signals.Where(x => x.Status == "Pending" && x.LeverageSource is not ("PhoenixFormula" or "Manual")))
     {
         try

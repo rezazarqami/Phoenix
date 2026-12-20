@@ -356,21 +356,40 @@ document.querySelector('#telegramAccessList').addEventListener('click', async ev
   loadTelegramAccess();
 });
 
-let signalsPending=false,signalsAgain=false,signalsDetailedRequest=false;
-async function refreshSignals() {
-  const detailed=!document.body.classList.contains('organized-shell')||!document.getElementById('signal-pane-active').hidden;
-  if(signalsPending){if(detailed&&!signalsDetailedRequest)signalsAgain=true;return;}signalsPending=true;signalsDetailedRequest=detailed;
-  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
+const signalRequests = new Map();
+function wantsSignalDetails() {
+  return !document.body.classList.contains('organized-shell') || !document.getElementById('signal-pane-active').hidden;
+}
+
+function refreshSignals() {
+  const detailed = wantsSignalDetails();
+  if (detailed) window.PhoenixActiveSignals?.loadRules();
+  if (signalRequests.has(detailed)) return signalRequests.get(detailed);
+  const request = fetchSignals(detailed).finally(() => signalRequests.delete(detailed));
+  signalRequests.set(detailed, request);
+  return request;
+}
+
+async function fetchSignals(detailed) {
+  const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), 12000);
   try {
-    const response = await fetch(detailed?'/api/signals':'/api/signals/active-count', { cache: 'no-store',signal:controller.signal });
-    if(!response.ok)return;
-    if(!detailed){const data=await response.json();if(Number.isInteger(data.count))document.querySelector('#count').textContent=fa.format(data.count);return;}
-    const signals = await response.json();
-    const active = signals.filter(s => !isFinished(s));
+    const response = await fetch(detailed ? '/api/signals?snapshot=true' : '/api/signals/active-count',
+      {cache:'no-store', signal:controller.signal});
+    if (!response.ok) throw new Error('Signal request failed');
+    const data = await response.json();
+    if (!detailed) {
+      if (!wantsSignalDetails() && Number.isInteger(data.count)) document.querySelector('#count').textContent = fa.format(data.count);
+      return;
+    }
+    const active = data.filter(s => !isFinished(s));
     document.querySelector('#count').textContent = fa.format(active.length);
     window.phoenixActiveSignals = active;
-    window.dispatchEvent(new CustomEvent('phoenix-signals-updated', { detail: active }));
-  } catch { /* status indicator already reports connectivity */ } finally { clearTimeout(timeout);signalsPending=false;if(signalsAgain){signalsAgain=false;refreshSignals();} }
+    window.dispatchEvent(new CustomEvent('phoenix-signals-updated', {detail:active}));
+  } catch {
+    if (detailed) window.PhoenixActiveSignals?.showLoadError();
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 function isFinished(signal) {
@@ -458,7 +477,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
 function loadVisibleForm(){if(!document.body.classList.contains('organized-shell')||!form.closest('[hidden]'))loadInstruments();}
 loadSession().catch(()=>{});loadVisibleForm();refreshStatus();refreshSignals();refreshHistory();
 setInterval(()=>{expireConnection();if(!document.hidden)refreshStatus();},1000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){expireConnection();refreshStatus();}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){expireConnection();refreshStatus();if(wantsSignalDetails())refreshSignals();}});
 setInterval(()=>{if(!document.hidden&&(!document.getElementById('panel-home')?.hidden||!document.getElementById('panel-tracking')?.hidden))refreshSignals();},5000);
 setInterval(()=>{if(!document.hidden&&!document.getElementById('panel-home')?.hidden)refreshHistory();},30000);
 window.addEventListener('phoenix-tab-changed',e=>{loadVisibleForm();if(e.detail==='home'||e.detail==='tracking'){refreshStatus();refreshSignals();refreshHistory();}});

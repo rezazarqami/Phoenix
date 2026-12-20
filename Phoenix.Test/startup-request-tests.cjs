@@ -16,10 +16,47 @@ const {JSDOM,VirtualConsole}=require('./ui/node_modules/jsdom'),root=path.join(_
   timers.find(t=>t.ms===12000).fn();await flush();assert.equal(d.querySelector('.submit').disabled,false);assert.match(d.getElementById('loginMessage').textContent,/طول کشید/);dom.window.close();
  }
  const dom=new JSDOM(read('phoenix.html'),{url:'https://fixture.test/phoenix',runScripts:'outside-only',pretendToBeVisual:true}),w=dom.window,d=w.document,counts={};w.setInterval=()=>0;w.scrollTo=()=>{};w.ResizeObserver=class{observe(){}disconnect(){}};
- w.fetch=async url=>{counts[url]=(counts[url]||0)+1;let data={};if(url==='/api/auth/me')data={isAdmin:true};if(url==='/api/instruments')data={symbols:['BTCUSDT']};if(url.includes('/limits'))data={maximumLeverage:100};if(url==='/api/signals')data=[];if(url==='/api/signals/active-count')data={count:2};return {ok:true,json:async()=>data};};
+ w.fetch=async url=>{counts[url]=(counts[url]||0)+1;let data={};if(url==='/api/auth/me')data={isAdmin:true};if(url==='/api/instruments')data={symbols:['BTCUSDT']};if(url.includes('/limits'))data={maximumLeverage:100};if(url==='/api/signals/active-count')data={count:2};return {ok:true,json:async()=>data};};
  w.eval(read('app.js'));w.eval(read('home-tabs.js'));await flush();assert.equal(counts['/api/instruments']||0,0);assert.equal(counts['/api/signals']||0,0);assert.equal(d.getElementById('count').textContent,'۲');
  w.PhoenixNavigate('crypto',true,'section=manual&mode=form');await flush();assert.equal(counts['/api/instruments'],1);assert.equal(counts['/api/instruments/BTCUSDT/limits'],1);
  w.PhoenixNavigate('home');w.PhoenixNavigate('crypto',true,'section=manual&mode=form');await flush();assert.equal(counts['/api/instruments'],1,'Reopening the same form reuses its catalog');
- w.PhoenixNavigate('tracking');await flush();assert.equal(counts['/api/signals'],1,'The visible tracking list retains the original detailed endpoint');dom.window.close();
- console.log('PASS startup: coalesced identity, web/native login timeout and duplicate exclusion, deferred manual data, retained detailed tracking.');
+ const startupFetch=w.fetch;
+ let releaseSignals, rulesAttempts=0, resumeCalls=0, blocked=true;
+ w.phoenixConfirm=async()=>true;
+ w.fetch=async (url,options)=>{
+  if(url==='/api/signals/active-count')return new Promise(()=>{});
+  if(url==='/api/signals?snapshot=true')return new Promise(resolve=>{releaseSignals=resolve;});
+  if(url==='/api/signals/timeframe-rules'){
+   if(++rulesAttempts===1)return {ok:false,status:503};
+   return {ok:true,json:async()=>[{rule:{timeframe:'15',blocked,consecutiveStops:blocked?2:0,maximumOpen:2},open:0}]};
+  }
+  if(url==='/api/signals/timeframe-rules/15/resume'){
+   assert.equal(options.method,'POST');
+   resumeCalls++;blocked=false;return {ok:true};
+  }
+  return startupFetch(url,options);
+ };
+ w.eval(read('active-signals.js'));
+ w.PhoenixNavigate('home');
+ w.PhoenixNavigate('tracking');
+ await flush();
+ assert.equal(typeof releaseSignals,'function','A stalled home counter cannot block the detailed request');
+ d.querySelector('[data-timeframe="15"]').click();
+ assert.match(d.querySelector('.timeframe-risk-settings').textContent,/ناموفق/);
+ await flush();
+ const resume=[...d.querySelectorAll('.timeframe-risk-settings button')].find(b=>b.textContent==='آزاد کردن');
+ assert.ok(resume&&!resume.disabled,'An admin can unlock 15m while the signal response is stalled');
+ resume.click();
+ await flush();
+ assert.equal(resumeCalls,1);
+ assert.match(d.querySelector('.timeframe-risk-settings').textContent,/ظرفیت فعلی: 2/);
+ releaseSignals({ok:false,status:503});
+ await flush();
+ assert.match(d.querySelector('#signal-pane-active').textContent,/دریافت سیگنال‌ها ناموفق بود/);
+ [...d.querySelectorAll('#signal-pane-active button')].find(b=>b.textContent==='تلاش دوباره').click();
+ releaseSignals({ok:true,json:async()=>[{id:'pending',symbol:'BTCUSDT',direction:'Long',status:'Pending',timeframe:'15'}]});
+ await flush();
+ assert.equal(d.querySelector('#orders .active-symbol').textContent,'BTCUSDT');
+ dom.window.close();
+ console.log('PASS startup: coalesced identity, web/native login timeout and duplicate exclusion, deferred manual data, independent tracking, unlock and retry.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -20,6 +20,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
+      - name: Run Android regression tests before opening the signing cache
+        if: github.event_name == 'pull_request'
+        working-directory: android
+        env:
+          ANDROID_USER_HOME: ${{ runner.temp }}/phoenix-unit-tests
+        run: |
+          mkdir -p app/src/main/res/drawable
+          cp ../Phoenix.Web/wwwroot/analysis-assets/phoenix-ice-logo.png app/src/main/res/drawable/phoenix_standalone_logo.png
+          gradle :app:testPhoenixDebugUnitTest --no-daemon
       - uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore

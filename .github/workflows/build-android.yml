@@ -90,10 +90,27 @@ jobs:
           test "$actual" = "$expected"
           signer="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
           "$signer" sign --ks "$tmp/key.p12" --ks-key-alias phoenix --ks-pass env:PHOENIX_SIGNING_PASSWORD --out phoenix-android.apk android/app/build/outputs/apk/phoenix/release/app-phoenix-release-unsigned.apk
-          current=$("$signer" verify --print-certs phoenix-android.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
-          test "$current" = "$expected"
+          "$signer" verify --print-certs phoenix-android.apk
+          cat > "$tmp/VerifySigner.java" <<'JAVA'
+          import com.android.apksig.ApkVerifier;
+          import java.io.File;
+          import java.security.MessageDigest;
+          import java.util.HexFormat;
+          class VerifySigner {
+            public static void main(String[] args) throws Exception {
+              var result = new ApkVerifier.Builder(new File(args[0])).build().verify();
+              var certs = result.getSignerCertificates();
+              if (!result.isVerified() || certs.size() != 1) throw new SecurityException("Invalid APK or signer count");
+              var fingerprint = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(certs.get(0).getEncoded()));
+              if (!fingerprint.equals(args[1])) throw new SecurityException("Unexpected certificate");
+              System.out.println("Verified Phoenix certificate " + fingerprint);
+            }
+          }
+          JAVA
+          java -cp "$(dirname "$signer")/lib/apksigner.jar" "$tmp/VerifySigner.java" phoenix-android.apk "$expected"
           "$(dirname "$signer")/aapt" dump badging phoenix-android.apk > "$tmp/badging"
-          grep "^package: name='ir.marketsignalist.phoenix.standalone.capture'" "$tmp/badging"
+          head -n 2 "$tmp/badging"
+          grep -F "package: name='ir.marketsignalist.phoenix.standalone.capture'" "$tmp/badging"
       - name: Publish verified Phoenix release
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         env:

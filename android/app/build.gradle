@@ -8,8 +8,8 @@ android {
         minSdk 26
         targetSdk 35
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-        versionCode 23
-        versionName '1.11.0-timeframe-alerts'
+        versionCode 24
+        versionName '1.12.0'
         // Public Firebase app identifiers only. Never place a service account here.
         ['APP_ID','API_KEY','PROJECT_ID','SENDER_ID'].each { key ->
             def value = System.getenv('PHOENIX_FIREBASE_' + key) ?: ''
@@ -17,8 +17,6 @@ android {
             buildConfigField 'String', 'FIREBASE_' + key, '"' + value + '"'
         }
     }
-    // Keep the test signing key at the exact location persisted by CI.
-    signingConfigs { debug { storeFile file(System.getProperty('user.home') + '/.android/debug.keystore') } }
     flavorDimensions 'client'
     productFlavors {
         phoenix {

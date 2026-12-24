@@ -24,7 +24,8 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          [[ "$PHOENIX_SIGNING_PASSWORD" =~ ^[A-Za-z0-9_-]{32,100}$ ]] || { echo "Use a random 32-100 character password (letters, digits, _ or -)."; exit 1; }
+          (( ${#PHOENIX_SIGNING_PASSWORD} >= 20 )) || { echo "Use a long random signing password."; exit 1; }
+          PHOENIX_SIGNING_PASSWORD="$(printf '%s' "$PHOENIX_SIGNING_PASSWORD" | sha256sum | cut -d' ' -f1)"
           tmp=$(mktemp -d)
           trap 'rm -rf "$tmp"' EXIT
           export GNUPGHOME="$tmp"

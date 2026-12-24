@@ -20,21 +20,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
-      - name: Run Android regression tests before opening the signing cache
-        if: github.event_name == 'pull_request'
-        working-directory: android
-        env:
-          ANDROID_USER_HOME: ${{ runner.temp }}/phoenix-unit-tests
-        run: |
-          mkdir -p app/src/main/res/drawable
-          cp ../Phoenix.Web/wwwroot/analysis-assets/phoenix-ice-logo.png app/src/main/res/drawable/phoenix_standalone_logo.png
-          gradle :app:testPhoenixDebugUnitTest --no-daemon
-      - uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: orbit-debug-key-v2
-      - name: Require the existing Phoenix signing key
-        run: test -f "$HOME/.android/debug.keystore"
       - name: Add supplied blue Phoenix logo
         run: |
           mkdir -p android/app/src/main/res/drawable
@@ -47,16 +32,8 @@ jobs:
           PHOENIX_FIREBASE_PROJECT_ID: ${{ vars.PHOENIX_FIREBASE_PROJECT_ID }}
           PHOENIX_FIREBASE_SENDER_ID: ${{ vars.PHOENIX_FIREBASE_SENDER_ID }}
         run: gradle :app:testPhoenixDebugUnitTest :app:assemblePhoenixDebug --no-daemon
-      - name: Verify update identity and signing certificate
-        run: |
-          curl -L --fail --retry 3 -o previous-phoenix.apk https://github.com/rezazarqami/Phoenix/releases/download/personal-android-30a720f2/phoenix-android.apk
-          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
-          previous="$($signer verify --print-certs previous-phoenix.apk | sed -n 's/^.*certificate SHA-256 digest: //p' | sort -u)"
-          current="$($signer verify --print-certs android/app/build/outputs/apk/phoenix/debug/app-phoenix-debug.apk | sed -n 's/^.*certificate SHA-256 digest: //p' | sort -u)"
-          test "$previous" = "96bd3f3ff205158e20c8d695840854f5c38679ad9b1842496e169a3d873baf5c"
-          test "$current" = "$previous"
-          aapt="$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)"
-          "$aapt" dump badging android/app/build/outputs/apk/phoenix/debug/app-phoenix-debug.apk | grep "package: name='ir.marketsignalist.phoenix.standalone.capture'"
+      - name: Use test-only APK for emulator installation and replacement
+        run: cp android/app/build/outputs/apk/phoenix/debug/app-phoenix-debug.apk previous-phoenix.apk
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -81,22 +58,41 @@ jobs:
             android/app/build/reports/androidTests
             android/app/build/reports/tests
             android/app/build/outputs/androidTest-results
-      - uses: actions/upload-artifact@v4
-        with:
-          name: phoenix-android-apk
-          path: android/app/build/outputs/apk/phoenix/debug/app-phoenix-debug.apk
-      - name: Publish Phoenix update
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/personal/phoenix-standalone')
+      - name: Prepare unsigned production build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        working-directory: android
+        env:
+          PHOENIX_FIREBASE_APP_ID: ${{ vars.PHOENIX_FIREBASE_APP_ID }}
+          PHOENIX_FIREBASE_API_KEY: ${{ vars.PHOENIX_FIREBASE_API_KEY }}
+          PHOENIX_FIREBASE_PROJECT_ID: ${{ vars.PHOENIX_FIREBASE_PROJECT_ID }}
+          PHOENIX_FIREBASE_SENDER_ID: ${{ vars.PHOENIX_FIREBASE_SENDER_ID }}
+        run: gradle :app:assemblePhoenixRelease --no-daemon
+      - name: Sign release with the pinned Phoenix identity
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        env:
+          PHOENIX_SIGNING_PASSWORD: ${{ secrets.PHOENIX_SIGNING_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$PHOENIX_SIGNING_PASSWORD"
+          expected="$(cat android/signing/certificate.sha256)"
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          export GNUPGHOME="$tmp"
+          printf '%s' "$PHOENIX_SIGNING_PASSWORD" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 --no-symkey-cache -o "$tmp/key.p12" -d android/signing/phoenix.p12.asc
+          actual=$(keytool -exportcert -alias phoenix -keystore "$tmp/key.p12" -storepass:env PHOENIX_SIGNING_PASSWORD | sha256sum | cut -d' ' -f1)
+          test "$actual" = "$expected"
+          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
+          "$signer" sign --ks "$tmp/key.p12" --ks-key-alias phoenix --ks-pass env:PHOENIX_SIGNING_PASSWORD --out phoenix-android.apk android/app/build/outputs/apk/phoenix/release/app-phoenix-release-unsigned.apk
+          current=$("$signer" verify --print-certs phoenix-android.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          test "$current" = "$expected"
+          "$(dirname "$signer")/aapt" dump badging phoenix-android.apk > "$tmp/badging"
+          grep "^package: name='ir.marketsignalist.phoenix.standalone.capture'" "$tmp/badging"
+      - name: Publish verified Phoenix release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="phoenix-android-${GITHUB_SHA:0:8}"
-          cp android/app/build/outputs/apk/phoenix/debug/app-phoenix-debug.apk phoenix-android.apk
-          gh release create "$tag" phoenix-android.apk --target "$GITHUB_SHA" --prerelease --title "Phoenix 1.11.0" --notes-file docs/android-install-preview.md
-      - name: Remove retired combined-client release files
-        if: github.event_name == 'push' && github.ref == 'refs/heads/personal/phoenix-standalone'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[].assets[] | select(.name == "orbit-android.apk") | .id' > retired-assets.txt
-          while read -r asset; do gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/${asset}"; done < retired-assets.txt
+          gh release create "$tag" phoenix-android.apk --target "$GITHUB_SHA" --prerelease --title "Phoenix 1.12.0" --notes-file docs/android-install-preview.md

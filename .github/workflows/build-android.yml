@@ -74,7 +74,7 @@ jobs:
       - name: Sign release with the pinned Phoenix identity
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         env:
-          PHOENIX_SIGNING_PASSWORD: ${{ secrets.PHOENIX_SIGNING_PASSWORD }}
+          PHOENIX_SIGNING_PASSWORD: ${{ secrets.PHOENIX_ANDROID_SIGNING_V1 }}
         run: |
           set -euo pipefail
           umask 077

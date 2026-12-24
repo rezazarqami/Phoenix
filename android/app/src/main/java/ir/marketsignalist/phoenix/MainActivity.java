@@ -6,6 +6,8 @@ import android.content.*;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.os.*;
 import android.provider.Settings;
 import android.view.*;
@@ -44,10 +46,54 @@ public final class MainActivity extends Activity {
     private boolean pageLoading=false, pageFailed=false;
     private long navigation=0;
     private String lastUrl=HOME+START_ROUTE;
-    private final Runnable loadTimeout=()->{if(pageLoading){pageError("باز شدن صفحه کامل نشد. مرحله: "+loadStage+"؛ پیشرفت: "+loadProgress+"٪. در حال بررسی مستقل اتصال گوشی…");checkConnection();}};
+    private boolean resumed=false;
+    private boolean timedOut, recoverable, watching;
+    private int retries;
+    private static final int[] DELAYS = {2000,5000,10000};
+    private final Runnable reconnect = () -> {
+        if (!resumed || !pageFailed || !recoverable || isDestroyed() || isFinishing()
+                || retries >= DELAYS.length || !safePage(lastUrl)) return;
+        retries++;
+        browser.stopLoading();
+        loadPage(lastUrl);
+    };
+    private boolean currentDocument(String url) {
+        return url != null && lastUrl != null && url.split("#",2)[0].equals(lastUrl.split("#",2)[0]);
+    }
+    private static boolean safePage(String url) {
+        if (!TrustedNavigation.trusted(url)) return false;
+        String path = Uri.parse(url).getEncodedPath();
+        return "/phoenix".equals(path) || "/login".equals(path) || "/notifications".equals(path);
+    }
+    private void scheduleRecovery() {
+        ui.removeCallbacks(reconnect);
+        if (resumed && pageFailed && recoverable && retries < DELAYS.length && safePage(lastUrl))
+            ui.postDelayed(reconnect, DELAYS[retries]);
+    }
+    private void networkRestored() {
+        if (!resumed || isDestroyed()) return;
+        if (pageFailed && recoverable) {
+            retries = 0;
+            scheduleRecovery();
+        } else if (!pageLoading && !pageFailed && hasRenderedPage) {
+            browser.evaluateJavascript("window.dispatchEvent(new Event('phoenix-native-resume'))",null);
+        }
+    }
+    private final ConnectivityManager.NetworkCallback changes = new ConnectivityManager.NetworkCallback() {
+        @Override public void onAvailable(Network network) { networkRestored(); }
+    };
+    private void watchNetwork() {
+        if (watching) return;
+        try {
+            getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(changes,ui);
+            watching = true;
+        } catch (RuntimeException unavailable) {
+            android.util.Log.w("Phoenix","Network monitoring unavailable",unavailable);
+        }
+    }
+    private final Runnable loadTimeout=()->{if(pageLoading){pageError("باز شدن صفحه کامل نشد. مرحله: "+loadStage+"؛ پیشرفت: "+loadProgress+"٪. در حال بررسی مستقل اتصال گوشی…");timedOut=true;recoverable=true;scheduleRecovery();checkConnection();}};
     private boolean unlocked=true, initialLoaded=false;
     private String requestedRoute=START_ROUTE;
-    private boolean resumed=false;
     private android.webkit.ValueCallback<Uri[]> files;
 
     @Override public void onCreate(Bundle state) {
@@ -98,10 +144,20 @@ public final class MainActivity extends Activity {
                 pageReady(url);
             }
             @Override public void onReceivedError(WebView view,WebResourceRequest request,WebResourceError error){
-                if(request.isForMainFrame())pageError("اتصال به سرور برقرار نشد ("+error.getErrorCode()+"). اتصال اینترنت را بررسی کن.");
+                if (!request.isForMainFrame() || !currentDocument(request.getUrl().toString())) return;
+                int code = error.getErrorCode();
+                pageError((code == ERROR_HOST_LOOKUP ? "نام سرور پیدا نشد (DNS)" :
+                    code == ERROR_TIMEOUT ? "زمان پاسخ اتصال تمام شد" : "اتصال به سرور برقرار نشد") + " (" + code + ")");
+                recoverable = "GET".equals(request.getMethod()) && (code == ERROR_HOST_LOOKUP
+                    || code == ERROR_TIMEOUT || code == ERROR_CONNECT || code == ERROR_IO);
+                scheduleRecovery();
             }
             @Override public void onReceivedHttpError(WebView view,WebResourceRequest request,WebResourceResponse response){
-                if(request.isForMainFrame())pageError("سرور پاسخ ناموفق داد (HTTP "+response.getStatusCode()+"). دوباره تلاش کن.");
+                if (!request.isForMainFrame() || !currentDocument(request.getUrl().toString())) return;
+                int code = response.getStatusCode();
+                pageError("سرور پاسخ ناموفق داد (HTTP "+code+"). دوباره تلاش کن.");
+                recoverable = "GET".equals(request.getMethod()) && (code == 408 || code == 502 || code == 503 || code == 504);
+                scheduleRecovery();
             }
             @Override public void onReceivedSslError(WebView view,SslErrorHandler handler,android.net.http.SslError error){
                 handler.cancel();pageError("اتصال امن سرور تأیید نشد. تاریخ و ساعت گوشی و اتصال اینترنت را بررسی کن.");
@@ -144,7 +200,7 @@ public final class MainActivity extends Activity {
         loadingLabel.setTextDirection(View.TEXT_DIRECTION_LTR);loadingLabel.setGravity(Gravity.CENTER);loadingLabel.setPadding(0,dp(18),0,0);
         loadingLabel.setTypeface(android.graphics.Typeface.MONOSPACE);pageCover.addView(loadingLabel,new LinearLayout.LayoutParams(dp(180),dp(60)));
         pageStatus=new TextView(this);pageStatus.setTextColor(Color.rgb(230,215,240));pageStatus.setTextSize(16);pageStatus.setGravity(Gravity.CENTER);pageStatus.setPadding(0,dp(21),0,dp(21));pageCover.addView(pageStatus);
-        retry=new Button(this);retry.setText("تلاش مجدد");retry.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(0,195,255)));retry.setOnClickListener(v->{if(unlocked){browser.stopLoading();loadPage(lastUrl);}});pageCover.addView(retry);
+        retry=new Button(this);retry.setText("تلاش مجدد");retry.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(0,195,255)));retry.setOnClickListener(v->{if(unlocked){retries=0;browser.stopLoading();loadPage(lastUrl);}});pageCover.addView(retry);
         connectionCheck=new Button(this);connectionCheck.setText("بررسی اتصال همین گوشی");connectionCheck.setOnClickListener(v->{if(unlocked&&pageFailed)checkConnection();});pageCover.addView(connectionCheck);
         pageCover.setVisibility(View.GONE);root.addView(pageCover,new FrameLayout.LayoutParams(-1,-1));
     }
@@ -159,14 +215,17 @@ public final class MainActivity extends Activity {
         retry.setVisibility(pageFailed?View.VISIBLE:View.GONE);connectionCheck.setVisibility(pageFailed?View.VISIBLE:View.GONE);connectionCheck.setEnabled(!checkingConnection);
     }
     private void beginLoading(){
+        ui.removeCallbacks(reconnect);timedOut=false;recoverable=false;
         navigation++;loadProgress=0;loadStage="شروع درخواست";pageLoading=true;pageFailed=false;loadingDots=0;loadingLabel.setText("Loading");
         ui.removeCallbacks(loadTimeout);ui.postDelayed(loadTimeout,30000);renderPageState();
     }
     private void pageReady(String url){
         // A committed document is usable even when a font/image is still loading.
         // Never make page availability depend on a compositor fence beneath an opaque cover.
-        if(!pageFailed&&TrustedNavigation.trusted(url)&&url.equals(browser.getUrl())){
-            lastUrl=url;hasRenderedPage=true;pageLoading=false;ui.removeCallbacks(loadTimeout);renderPageState();
+        if((!pageFailed || timedOut) && TrustedNavigation.trusted(url) && currentDocument(browser.getUrl()) && currentDocument(url)){
+            ui.removeCallbacks(reconnect);
+            retries=0;pageFailed=false;timedOut=false;recoverable=false;
+            lastUrl=browser.getUrl();hasRenderedPage=true;pageLoading=false;ui.removeCallbacks(loadTimeout);renderPageState();
         }
     }
     private void checkConnection(){
@@ -182,7 +241,7 @@ public final class MainActivity extends Activity {
                 connection.setConnectTimeout(10000);connection.setReadTimeout(10000);connection.setInstanceFollowRedirects(false);connection.setUseCaches(false);
                 connection.setRequestProperty("User-Agent",agent);
                 int code=connection.getResponseCode();
-                result=code==200?"آزمون همین گوشی: سرور پاسخ سالم داد (HTTP 200). دریافت یا نمایش صفحه داخل برنامه کامل نشده است.":"آزمون همین گوشی: پاسخ سرور HTTP "+code+"؛ ممکن است محدودیت دسترسی یا خطای سرور باشد.";
+                result=code==200?"آزمون همین گوشی: صفحهٔ ورود پاسخ داد (HTTP 200). وضعیت پنل اصلی هنوز مشخص نیست.":"آزمون همین گوشی: پاسخ سرور HTTP "+code+"؛ ممکن است محدودیت دسترسی یا خطای سرور باشد.";
             }catch(java.net.UnknownHostException e){result="آزمون همین گوشی: نام دامنه پیدا نشد (DNS). اینترنت یا DNS گوشی را بررسی کن.";}
             catch(javax.net.ssl.SSLException e){result="آزمون همین گوشی: اتصال امن TLS برقرار نشد. تاریخ گوشی و گواهی سرور باید بررسی شود.";}
             catch(java.net.SocketTimeoutException e){result="آزمون همین گوشی: اتصال مستقل هم بی‌پاسخ ماند. مسیر شبکه، اپراتور یا فایروال باید بررسی شود.";}
@@ -192,7 +251,7 @@ public final class MainActivity extends Activity {
             ui.post(()->{if(isDestroyed())return;checkingConnection=false;if(pageFailed&&attempt==navigation)pageStatus.setText(context+"\n\n"+message);renderPageState();});
         });
     }
-    private void pageError(String text){pageLoading=false;pageFailed=true;pageStatus.setText(text);ui.removeCallbacks(loadTimeout);renderPageState();}
+    private void pageError(String text){ui.removeCallbacks(reconnect);timedOut=false;recoverable=false;pageLoading=false;pageFailed=true;pageStatus.setText(text);ui.removeCallbacks(loadTimeout);renderPageState();}
     private void loadPage(String url){if(BuildConfig.PHOENIX_ONLY&&TrustedNavigation.trusted(url)&&!TrustedNavigation.phoenixPage(url))url=HOME+START_ROUTE;lastUrl=url;beginLoading();browser.loadUrl(url);}
     private boolean deviceSecure(){return getSystemService(KeyguardManager.class).isDeviceSecure();}
     private void unlock(){
@@ -218,8 +277,8 @@ public final class MainActivity extends Activity {
         requestedRoute="/".equals(route)?START_ROUTE:route;
     }
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);readIntent(intent);unlock();}
-    @Override protected void onResume(){super.onResume();if(PhoenixAlertService.prefs(this).getBoolean("enabled",false))try{PhoenixAlertService.start(this);}catch(Exception ignored){}getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);resumed=true;browser.onResume();unlock();}
-    @Override protected void onPause(){resumed=false;ui.removeCallbacks(loadingTick);CookieManager.getInstance().flush();browser.onPause();super.onPause();}
+    @Override protected void onResume(){super.onResume();if(PhoenixAlertService.prefs(this).getBoolean("enabled",false))try{PhoenixAlertService.start(this);}catch(Exception ignored){}getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);resumed=true;browser.onResume();unlock();if(pageFailed && recoverable) retries=0;scheduleRecovery();watchNetwork();}
+    @Override protected void onPause(){resumed=false;ui.removeCallbacks(reconnect);ui.removeCallbacks(loadingTick);CookieManager.getInstance().flush();browser.onPause();super.onPause();}
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(browser!=null)browser.evaluateJavascript("window.dispatchEvent(new Event('phoenix-native-resume'))",null);}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
@@ -290,5 +349,7 @@ public final class MainActivity extends Activity {
         }catch(Exception e){reply(proxy,id,null,e instanceof JSONException?"ساختار درخواست معتبر نیست.":e.getMessage());}
     }
     @Override public void onBackPressed(){if(!unlocked){finish();return;}if(browser.canGoBack())browser.goBack();else super.onBackPressed();}
-    @Override protected void onDestroy(){network.shutdownNow();ui.removeCallbacksAndMessages(null);if(files!=null)files.onReceiveValue(null);browser.destroy();super.onDestroy();}
+    @Override protected void onDestroy(){
+        if(watching) getSystemService(ConnectivityManager.class).unregisterNetworkCallback(changes);
+        network.shutdownNow();ui.removeCallbacksAndMessages(null);if(files!=null)files.onReceiveValue(null);browser.destroy();super.onDestroy();}
 }

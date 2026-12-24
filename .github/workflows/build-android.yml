@@ -23,7 +23,13 @@ jobs:
       - name: Add supplied blue Phoenix logo
         run: |
           mkdir -p android/app/src/main/res/drawable
-          cp Phoenix.Web/wwwroot/analysis-assets/phoenix-ice-logo.png android/app/src/main/res/drawable/phoenix_standalone_logo.png
+          logo=Phoenix.Web/wwwroot/analysis-assets/phoenix-ice-logo.png
+          case "$(file -b --mime-type "$logo")" in
+            image/jpeg) ext=jpg ;;
+            image/png) ext=png ;;
+            *) exit 1 ;;
+          esac
+          cp "$logo" "android/app/src/main/res/drawable/phoenix_standalone_logo.$ext"
       - name: Build and unit-test Phoenix
         working-directory: android
         env:

@@ -1,0 +1,43 @@
+name: Initialize Phoenix signing identity once
+on:
+  push:
+    branches: [setup/phoenix-signing-v1]
+    paths: ['android/initialize-signing-v1']
+permissions:
+  contents: write
+concurrency: phoenix-signing-init-v1
+jobs:
+  initialize:
+    if: github.repository == 'rezazarqami/Phoenix' && github.ref == 'refs/heads/setup/phoenix-signing-v1'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refuse to replace an existing identity
+        run: |
+          git fetch origin master
+          test "$(git rev-parse HEAD)" = "$(git ls-remote origin "$GITHUB_REF" | cut -f1)"
+          test ! -e android/signing
+          ! git cat-file -e FETCH_HEAD:android/signing/phoenix.p12.asc 2>/dev/null || exit 1
+      - name: Generate and verify encrypted backup
+        env:
+          PHOENIX_SIGNING_PASSWORD: ${{ secrets.PHOENIX_SIGNING_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$PHOENIX_SIGNING_PASSWORD" =~ ^[A-Za-z0-9_-]{32,100}$ ]] || { echo "Use a random 32-100 character password (letters, digits, _ or -)."; exit 1; }
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          export GNUPGHOME="$tmp"
+          mkdir -p android/signing
+          keytool -genkeypair -alias phoenix -keyalg RSA -keysize 3072 -validity 15000 -dname "CN=Phoenix Android" -storetype PKCS12 -keystore "$tmp/key.p12" -storepass:env PHOENIX_SIGNING_PASSWORD
+          printf '%s' "$PHOENIX_SIGNING_PASSWORD" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 --no-symkey-cache --armor --symmetric --cipher-algo AES256 --s2k-count 65011712 -o android/signing/phoenix.p12.asc "$tmp/key.p12"
+          printf '%s' "$PHOENIX_SIGNING_PASSWORD" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 --no-symkey-cache -o "$tmp/check.p12" -d android/signing/phoenix.p12.asc
+          cmp "$tmp/key.p12" "$tmp/check.p12"
+          keytool -exportcert -alias phoenix -keystore "$tmp/check.p12" -storepass:env PHOENIX_SIGNING_PASSWORD | sha256sum | cut -d' ' -f1 > android/signing/certificate.sha256
+      - name: Save only ciphertext and public fingerprint
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add android/signing/phoenix.p12.asc android/signing/certificate.sha256
+          git commit -m "Preserve encrypted Phoenix signing identity and certificate fingerprint"
+          git push origin HEAD:refs/heads/setup/phoenix-signing-v1

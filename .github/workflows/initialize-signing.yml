@@ -20,7 +20,7 @@ jobs:
           ! git cat-file -e FETCH_HEAD:android/signing/phoenix.p12.asc 2>/dev/null || exit 1
       - name: Generate and verify encrypted backup
         env:
-          PHOENIX_SIGNING_PASSWORD: ${{ secrets.PHOENIX_SIGNING_PASSWORD }}
+          PHOENIX_SIGNING_PASSWORD: ${{ secrets.PHOENIX_ANDROID_SIGNING_V1 }}
         run: |
           set -euo pipefail
           umask 077

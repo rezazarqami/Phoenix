@@ -31,7 +31,14 @@ jobs:
           PHOENIX_FIREBASE_API_KEY: ${{ vars.PHOENIX_FIREBASE_API_KEY }}
           PHOENIX_FIREBASE_PROJECT_ID: ${{ vars.PHOENIX_FIREBASE_PROJECT_ID }}
           PHOENIX_FIREBASE_SENDER_ID: ${{ vars.PHOENIX_FIREBASE_SENDER_ID }}
-        run: gradle :app:testPhoenixDebugUnitTest :app:assemblePhoenixDebug --no-daemon
+        run: |
+          set -o pipefail
+          for delay in 0 15 45; do
+            sleep "$delay"
+            gradle :app:testPhoenixDebugUnitTest :app:assemblePhoenixDebug :app:assemblePhoenixRelease --no-daemon 2>&1 | tee "$RUNNER_TEMP/gradle.log" && exit 0
+            grep -q 'Received status code 429' "$RUNNER_TEMP/gradle.log" || exit 1
+          done
+          exit 1
       - name: Use test-only APK for emulator installation and replacement
         run: cp android/app/build/outputs/apk/phoenix/debug/app-phoenix-debug.apk previous-phoenix.apk
       - name: Enable emulator acceleration
@@ -58,15 +65,6 @@ jobs:
             android/app/build/reports/androidTests
             android/app/build/reports/tests
             android/app/build/outputs/androidTest-results
-      - name: Prepare unsigned production build
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-        working-directory: android
-        env:
-          PHOENIX_FIREBASE_APP_ID: ${{ vars.PHOENIX_FIREBASE_APP_ID }}
-          PHOENIX_FIREBASE_API_KEY: ${{ vars.PHOENIX_FIREBASE_API_KEY }}
-          PHOENIX_FIREBASE_PROJECT_ID: ${{ vars.PHOENIX_FIREBASE_PROJECT_ID }}
-          PHOENIX_FIREBASE_SENDER_ID: ${{ vars.PHOENIX_FIREBASE_SENDER_ID }}
-        run: gradle :app:assemblePhoenixRelease --no-daemon
       - name: Sign release with the pinned Phoenix identity
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         env:
@@ -75,6 +73,7 @@ jobs:
           set -euo pipefail
           umask 077
           test -n "$PHOENIX_SIGNING_PASSWORD"
+          PHOENIX_SIGNING_PASSWORD="$(printf '%s' "$PHOENIX_SIGNING_PASSWORD" | sha256sum | cut -d' ' -f1)"
           expected="$(cat android/signing/certificate.sha256)"
           [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
           tmp=$(mktemp -d)

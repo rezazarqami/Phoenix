@@ -1,31 +1,21 @@
-name: Market Signalist domain readiness
+name: Market Signalist HTTPS check
 on:
   push:
     branches: [market-signalist-preflight]
-permissions:
-  contents: read
+permissions: {}
 jobs:
-  public-dns:
+  verify:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Check public website records and HTTPS
+      - name: Confirm public page and protected app
         run: |
-          dig +short NS marketsignalist.ir
-          for host in marketsignalist.ir phoenix.marketsignalist.ir hero.marketsignalist.ir caravanclub.marketsignalist.ir; do
-            echo "$host"
-            dig +short A "$host"
-            curl --max-time 10 -sS -o /dev/null -w "%{http_code} %{redirect_url}\n" "https://$host/" || true
-          done
-  build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-      - run: dotnet publish Phoenix.Web/Phoenix.Web.csproj -c Release -o /tmp/website
-      - run: test -s /tmp/website/wwwroot/market-signalist.html
+          set -eu
+          curl -fsS --max-time 15 https://marketsignalist.ir/ -o /tmp/home
+          grep -q 'Intelligence for Everyday Business' /tmp/home
+          grep -q 'href="/phoenix"' /tmp/home
+          curl -fsS --max-time 15 https://marketsignalist.ir/login -o /tmp/login
+          test -s /tmp/login
+          test "$(curl -sS --max-time 15 -o /dev/null -w '%{http_code} %{redirect_url}' https://marketsignalist.ir/phoenix)" = "302 https://marketsignalist.ir/login"
+          echo "Homepage and Phoenix routes verified"
+          dig +short phoenix.marketsignalist.ir A

@@ -6,14 +6,19 @@ permissions: {}
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 8
     steps:
       - name: Confirm public page and protected app
         run: |
           set -eu
-          curl -fsS --max-time 15 https://marketsignalist.ir/ -o /tmp/home
+          for i in {1..35}; do
+            if curl -fsS --max-time 12 https://marketsignalist.ir/ -o /tmp/home && grep -q 'href="https://phoenix.marketsignalist.ir/"' /tmp/home; then break; fi
+            sleep 7
+          done
           grep -q 'Intelligence for Everyday Business' /tmp/home
-          grep -q 'href="/phoenix"' /tmp/home
+          test "$(grep -c 'href="https://phoenix.marketsignalist.ir/"' /tmp/home)" = 2
+          curl -fsSL --max-time 20 https://phoenix.marketsignalist.ir/ -o /tmp/phoenixlogin
+          grep -q 'ورود به فونیکس' /tmp/phoenixlogin
           curl -fsS --max-time 15 https://marketsignalist.ir/login -o /tmp/login
           test -s /tmp/login
           test "$(curl -sS --max-time 15 -o /dev/null -w '%{http_code} %{redirect_url}' https://marketsignalist.ir/phoenix)" = "302 https://marketsignalist.ir/login"

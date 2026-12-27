@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Market Signalist — Intelligence for Everyday Business</title>
+<meta name="description" content="Explore Market Signalist tools for customer conversations, local business discovery and market analysis.">
+<meta name="theme-color" content="#060914">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='11' fill='%2309122b'/%3E%3Cpath d='M6 32 15 15 23 30 32 13h11L30 35' fill='none' stroke='%2370afff' stroke-width='5'/%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth;color-scheme:dark;scroll-padding-top:20px}body{margin:0;color:#f6f8ff;background:#060914;font:16px/1.55 Arial,sans-serif;--muted:#a9b5cc;--blue:#77acff}
+.wrap{width:min(1190px,89%);margin:auto}header,nav,.logo,.line,.actions,.meta,footer{display:flex;align-items:center}header,footer,.line{justify-content:space-between}header{height:88px;border-bottom:1px solid #ffffff17;position:relative;z-index:2}
+.logo{gap:12px;font-size:21px;font-weight:700;letter-spacing:-.8px;white-space:nowrap;direction:ltr}
+.logo svg{width:53px;height:40px}a,button{color:inherit;text-decoration:none;cursor:pointer}button{background:none;border:none;padding:0;font:inherit}nav{gap:34px;color:#cad2e4;font-size:15px}nav button{padding:5px 16px;border:1px solid #344057;border-radius:20px}nav a:hover,footer a:hover{color:var(--blue)}:focus-visible{outline:3px solid #b2ec60;outline-offset:5px}
+.hero{min-height:570px;display:flex;align-items:center;position:relative;isolation:isolate}
+#field{position:absolute;width:66%;height:100%;inset-inline-end:-5%;top:0;pointer-events:none;z-index:-1;background:radial-gradient(ellipse,#0e225b70,transparent 71%)}
+.copy{max-width:60%;padding:64px 0}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(54px,6.1vw,89px);line-height:1.02;letter-spacing:-.064em;font-weight:600}h1 span{display:block;color:#78aeff;background:linear-gradient(110deg,#a4d5ff,#437eff 73%);background-clip:text;-webkit-text-fill-color:transparent}
+p{color:var(--muted)}.copy p{font-size:18px;max-width:465px;margin:26px 0 32px}.actions{gap:22px;flex-wrap:wrap}.primary,.secondary{padding:14px 23px;border-radius:10px;font-weight:600;display:inline-flex;align-items:center;gap:15px}
+.primary{background:#386bff;color:white;box-shadow:0 6px 40px #275dff33}.primary:hover{background:#497bff}.secondary{border:1px solid #344057}.secondary:hover{border-color:var(--blue)}
+#products{padding:24px 0 75px}.line{margin-bottom:26px;gap:18px}.line:after{content:'';height:1px;background:#ffffff20;flex:1}
+h2{font-size:32px;letter-spacing:-1.3px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+article{background:linear-gradient(145deg,#10192c,#0a0e1c);border:1px solid #222d44;border-radius:20px;padding:27px;display:flex;flex-direction:column;align-items:start;gap:12px;transition:border-color .2s}
+article:hover{border-color:#436493}.meta{justify-content:space-between;width:100%;margin-bottom:13px}.icon{width:52px;height:52px;padding:10px;border-radius:15px;background:#183052;color:#8abaff;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+article:nth-child(2) .icon{color:#b1fa7c;background:#18322b}article:last-child .icon{color:#c3a3ff;background:#28213f}
+small{font-size:13px;color:#b1c2dc}.status:before{content:'';display:inline-block;width:7px;height:7px;background:#9dea7e;border-radius:50%;margin-inline-end:7px}.beta:before{background:#81b4ff}
+h3{font-size:25px;letter-spacing:-.8px}article p{flex:1;margin-bottom:16px}article a,article button{font-weight:bold;color:#91bcff;text-align:start}article a:after,article button:after{content:' ↗';padding-inline-start:5px}
+#about{padding:52px 0;border-block:1px solid #222d44;display:grid;grid-template-columns:1fr 1.6fr;gap:26px}#about p{max-width:640px;font-size:18px}footer{padding:32px 0;color:var(--muted);font-size:14px}
+dialog{background:#10182b;border:1px solid #344767;border-radius:22px;padding:28px;width:min(480px,92vw);color:white}dialog::backdrop{background:#010312cf}dialog p{margin:12px 0}dialog select,textarea{width:100%;font:inherit;color:white;background:#091022;border:1px solid #344767;border-radius:10px;padding:12px;margin:8px 0 18px}dialog .line:after{display:none}dialog .line button{font-size:28px}.bubble{background:#193257;padding:14px;border-radius:14px;color:#dfeeff}
+[dir=rtl] body{font-family:Tahoma,Arial,sans-serif}[dir=rtl] h1,[dir=rtl] h2,[dir=rtl] h3{letter-spacing:0;line-height:1.5}[dir=rtl] h1{font-size:clamp(40px,4.7vw,72px)}
+@media(max-width:850px){.hero{min-height:auto;display:block}.copy{max-width:none;padding:54px 0 0}.copy p{margin:20px 0 24px}#field{position:relative;display:block;inset:auto;width:100%;height:clamp(270px,75vw,425px)}.grid{grid-template-columns:1fr}#about{grid-template-columns:1fr}.wrap{width:90%}nav{gap:16px}.logo{font-size:18px;gap:6px}.logo svg{width:43px}header{height:72px}h1{font-size:clamp(46px,10vw,76px)}nav a{display:none}.actions{gap:12px}.primary,.secondary{padding:12px 16px;font-size:15px}footer{flex-wrap:wrap;gap:14px}.copy p{font-size:16px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style></head>
+<body id="top"><div class="wrap">
+<header><a class="logo" href="#top"><svg viewBox="0 0 60 40" aria-hidden="true"><path d="M3 32 14 9l8 18L33 8h20L42 18h-9l-6 13h16l12-12" fill="none" stroke="#598cff" stroke-width="5" stroke-linejoin="round"/><circle cx="55" cy="19" r="3.5" fill="#b9ff6b"/></svg>Market Signalist</a>
+<nav><a href="#products" data-fa="محصولات">Products</a><a href="#about" data-fa="درباره ما">About</a><button id="lang">فارسی</button></nav></header>
+<main><section class="hero"><div class="copy">
+<h1><b style="font-weight:inherit" data-fa="هوش مصنوعی">Intelligence</b><br><b style="font-weight:inherit" data-fa="برای کارهای روزمرهٔ">for Everyday</b><span data-fa="کسب‌وکار">Business</span></h1>
+<p data-fa="از پاسخ به مشتری تا پیدا کردن کسب‌وکارهای محلی و تحلیل بازار، ابزار مناسب کارتان را انتخاب کنید.">Tools for customer conversations, local business discovery and market analysis.</p>
+<div class="actions"><a class="primary" href="#products" data-fa="دیدن محصولات ↓">Explore products ↓</a><a class="secondary phoenix" href="/phoenix" data-fa="ورود به فونیکس">Open Phoenix</a></div></div>
+<canvas id="field" aria-hidden="true"></canvas></section>
+<section id="products"><div class="line"><h2 data-fa="محصولات ما">Our products</h2></div>
+<div class="grid">
+<article><div class="meta"><svg class="icon" viewBox="0 0 32 32"><path d="M4 23 10 5l6 10L28 4l-6 22-6-4-5 6"/><path d="m6 11 10 11 9-9"/></svg><small class="status" data-fa="ورود کاربران">Sign in</small></div>
+<h3>Phoenix</h3><p data-fa="بازارها را زیر نظر بگیرید، سیگنال‌ها را بررسی کنید و معاملات خود را مدیریت کنید.">Follow markets, review trading signals and manage your trades in one workspace.</p><a class="phoenix" href="/phoenix" data-fa="ورود به فونیکس">Open Phoenix</a></article>
+<article><div class="meta"><svg class="icon" viewBox="0 0 32 32"><path d="M5 5h22v18H13l-8 5zM10 12h12m-12 5h8"/></svg><small class="status beta" data-fa="پیش‌نمایش">Preview</small></div>
+<h3>MS Assistant</h3><p data-fa="پیش‌نویس پاسخ واتساپ را با لحن هر مخاطب آماده کنید و پیش از ارسال آن را مرور کنید.">Draft WhatsApp replies in the right tone for each contact. Review every word before sending.</p><button id="demo" data-fa="آزمایش لحن پاسخ">Try a sample reply</button></article>
+<article><div class="meta"><svg class="icon" viewBox="0 0 32 32"><circle cx="16" cy="16" r="11"/><circle cx="16" cy="16" r="5"/><path d="m16 16 11-11M24 5h3v3"/></svg><small class="status" data-fa="ورود کاربران">Sign in</small></div>
+<h3>Hero</h3><p data-fa="کسب‌وکارهای هر شهر را از میان آگهی‌های محلی پیدا کنید و پیگیری‌هایتان را مرتب نگه دارید.">Discover businesses by city, organize local leads and keep track of follow-ups.</p><a href="https://hero.marketsignalist.ir/" data-fa="ورود به هیرو">Open Hero</a></article>
+</div></section>
+<section id="about"><h2 data-fa="دربارهٔ مارکت سیگنالیست">About Market Signalist</h2><p data-fa="مارکت سیگنالیست از تحلیل بازارهای جهانی شروع شد. امروز برای تیم‌هایی ابزار می‌سازیم که هر روز با مشتری‌ها، آگهی‌ها و داده‌های بازار سروکار دارند.">Market Signalist began with global market analysis. Today we build tools for teams working with customer messages, business leads and market data every day.</p></section>
+</main><footer><span dir="ltr">© 2026 Market Signalist</span><a href="#top" data-fa="بازگشت به بالا ↑">Back to top ↑</a></footer>
+</div>
+<dialog id="sample"><div class="line"><h3>MS Assistant</h3><button aria-label="Close" onclick="this.closest('dialog').close()">×</button></div>
+<p class="bubble" data-fa="سلام، امروز چه ساعتی باز هستید؟">Hi, what are your opening hours today?</p>
+<label for="tone" data-fa="لحن پاسخ">Reply style</label><select id="tone"><option data-fa="رسمی خودم">My formal voice</option><option data-fa="لحن مخصوص مخاطب">Contact-specific</option><option data-fa="رسمی هوش مصنوعی">AI assistant</option></select>
+<label for="draft" data-fa="پیش‌نویس قابل ویرایش">Editable draft</label><textarea id="draft" rows="4" maxlength="500"></textarea>
+<small data-fa="نمونهٔ ساختگی است. چیزی ارسال یا ذخیره نمی‌شود.">Sample only. Nothing is sent or saved.</small></dialog>
+<script>
+const $=id=>document.getElementById(id)
+const samples={en:["Hello, thank you for reaching out. We're open today from 9 am to 5 pm.","Hey! We're here from 9 to 5 today. See you soon 👋","Hello, I’m the AI assistant. Today’s opening hours are 9 am to 5 pm."],fa:['سلام، وقت شما بخیر. امروز از ساعت ۹ تا ۱۷ در خدمت شما هستیم.','سلام رفیق، امروز از ۹ تا ۵ اینجاییم. می‌بینمت 👋','سلام، من دستیار هوش مصنوعی این حساب هستم. ساعت کاری امروز از ۹ تا ۱۷ است.']}
+function reply(){$('draft').value=samples[document.documentElement.lang][$('tone').selectedIndex]}
+$('tone').onchange=reply
+$('demo').onclick=()=>{reply();$('sample').showModal()}
+$('sample').onclose=()=>{$('draft').value=''}
+function language(fa){
+ document.documentElement.lang=fa?'fa':'en';document.documentElement.dir=fa?'rtl':'ltr'
+ document.querySelectorAll('[data-fa]').forEach(e=>{e.dataset.en??=e.textContent;e.textContent=fa?e.dataset.fa:e.dataset.en})
+ $('lang').textContent=fa?'English':'فارسی'
+}
+$('lang').onclick=()=>{language(document.documentElement.lang!=='fa');try{localStorage.setItem('ms.language',document.documentElement.lang)}catch{}}
+try{language(localStorage.getItem('ms.language')==='fa')}catch{}
+function paint(){
+ const canvas=$('field'),ctx=canvas.getContext('2d'),w=canvas.clientWidth,h=canvas.clientHeight,scale=Math.min(devicePixelRatio,2)
+ canvas.width=w*scale;canvas.height=h*scale;ctx.scale(scale,scale);ctx.translate(w*.52,h*.5);ctx.rotate(-.43)
+ const size=Math.min(w*.44,h*.515)
+ ctx.globalCompositeOperation='lighter'
+ for(let i=0;i<118;i++){
+  const t=i/117, a=t*6.283
+  ctx.beginPath()
+  for(let j=0;j<=410;j++){
+   const u=j/410*6.283,r=.69+.17*Math.cos(3*u+a)+.09*Math.sin(2*u-a)
+   const x=size*(r*Math.cos(u)+.14*Math.sin(a+u)), y=size*(.81*r*Math.sin(u)+.20*Math.sin(2*u+a))
+   ctx.lineTo(x,y)
+  }
+  ctx.strokeStyle='hsla('+(202+34*t)+',100%,60%,'+(.17+.18*Math.pow(Math.sin(a),6))+')';ctx.lineWidth=.85;ctx.stroke()
+ }
+ for(let j=0;j<20;j++){
+  const u=j*2.39,r=size*(.64+.44*Math.sin(j*23)**2)
+  ctx.beginPath();ctx.arc(r*Math.cos(u),r*Math.sin(u)*.8,j%5?1.25:2.9,0,Math.PI*2);ctx.fillStyle=j%5?'#659afa':'#baff61';ctx.fill()
+ }
+}
+paint();window.addEventListener('resize',paint)
+</script></body></html>

@@ -149,6 +149,17 @@ app.Use(async (context, next) =>
     var path = context.Request.Path.Value;
     if (path is "/" or "/index.html")
     {
+        // Only the company domain serves the public landing page. Keep all app and API paths intact.
+        var landingHost = context.Request.Host.Host;
+        if ((HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method)) &&
+            (string.Equals(landingHost, "marketsignalist.ir", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(landingHost, "www.marketsignalist.ir", StringComparison.OrdinalIgnoreCase)))
+        {
+            context.Response.Headers.CacheControl = "no-cache";
+            context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            await Results.File(Path.Combine(app.Environment.WebRootPath, "market-signalist.html"), "text/html; charset=utf-8").ExecuteAsync(context);
+            return;
+        }
         // Avoid a second network redirect through the protected home page before login.
         context.Response.Redirect(PhoenixSessionAuth.TryGetIdentity(context.Request,out _) ? "/phoenix" : "/login");
         return;

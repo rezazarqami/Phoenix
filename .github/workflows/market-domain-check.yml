@@ -19,3 +19,8 @@ jobs:
           test "$(curl -sS --max-time 15 -o /dev/null -w '%{http_code} %{redirect_url}' https://marketsignalist.ir/phoenix)" = "302 https://marketsignalist.ir/login"
           echo "Homepage and Phoenix routes verified"
           dig +short phoenix.marketsignalist.ir A
+          for path in / /login /phoenix /login.js; do
+            curl -sS --max-time 12 -o /tmp/check -w "$path %{http_code} %{redirect_url}\n" "https://phoenix.marketsignalist.ir$path" || true
+            grep -oE '<title>[^<]{0,80}' /tmp/check || true
+          done
+          curl -sS --max-time 12 -o /dev/null -w "caravan %{http_code}\n" https://caravan.marketsignalist.ir/ || true

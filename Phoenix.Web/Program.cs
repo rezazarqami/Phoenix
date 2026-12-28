@@ -147,6 +147,14 @@ app.Use(async (context, next) =>
 {
     var users = context.RequestServices.GetRequiredService<PhoenixUserStore>();
     var path = context.Request.Path.Value;
+    if (path == "/downloads/veyra-0.7.apk" &&
+        (HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method)))
+    {
+        context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+        await Results.File(Path.Combine(app.Environment.WebRootPath, "downloads", "veyra-0.7.apk"),
+            "application/vnd.android.package-archive", "Veyra-0.7.apk", enableRangeProcessing: true).ExecuteAsync(context);
+        return;
+    }
     if (path is "/" or "/index.html")
     {
         // Only the company domain serves the public landing page. Keep all app and API paths intact.
